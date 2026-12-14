@@ -1,0 +1,10 @@
+# Minimal Supabase CLI config for BriefReady.
+project_id = "briefready"
+
+# Both functions require the Supabase anon/publishable key (sent automatically
+# by supabase.functions.invoke in the web app).
+[functions.analyze]
+verify_jwt = true
+
+[functions.refine-prd]
+verify_jwt = true
