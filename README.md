@@ -2,14 +2,25 @@
 
 **Turn one vague project request into a clear, traceable project brief, without inventing a single requirement.**
 
-BriefReady takes an informal request such as a WhatsApp message, an email or a rough idea, and shows exactly
+BriefReady takes an informal request such as a WhatsApp chat, an email thread or a rough idea, and shows exactly
 what it **confirms**, what is **unclear** and what is **missing**. Every confirmed point quotes the client's own
-words. The result is an editable brief, a deliverables checklist, a short list of questions to send back to the
-client, and a polished PRD.
+words. The client answers questions and approves the brief on a private link. When they ask for more later,
+BriefReady shows whether it was agreed, is a change, or is new work.
 
-> Live demo: _add the Vercel URL here_ · Team Hirespirit
+> **Live: https://breifready-seven.vercel.app** · press **Try the demo** (no account needed) · Team Hirespirit
 
 ---
+
+## New in Round 3
+
+| Promised in Round 2 | What works now | Where |
+| --- | --- | --- |
+| **1. Conversation import** | Upload a WhatsApp `.txt` export or paste an email thread. Each message keeps its sender and time, and each finding points to the exact message. If the client changed the budget, date or another decision, both statements are shown, the latest is suggested and the user chooses. English and Hinglish. | `parseChat.js`, `conflicts.js`, `ImportChat.jsx`, `analyze` |
+| **2. Secure client portal** | A private link to one saved version. No account needed. The client sees the brief with their own quotes, answers questions (also "I'm not sure yet") and approves or asks for changes. Answers return to the builder, who re-analyses with them. The link can be turned off, and shows what changed since the last version. | `portal`, `ClientPortal.jsx`, `ShareLinkPanel.jsx` |
+| **3. Scope-change guard** | Paste a new client message after approval. Each request is marked already in scope, change or new work, with the client's quote and the matching brief line. Time and cost stay "To be confirmed" until the builder fills them in, and the client approves the change request on the same link. | `scope-check`, `ScopeGuard.jsx` |
+
+Also new: a one-click demo without an account, an hourly AI limit per visitor, word-based scope checks when AI is down,
+and an [evaluation set](eval/README.md) with a script that anyone can run.
 
 ## Contents
 
@@ -59,15 +70,17 @@ the client.
 
 | Area | What the user can do |
 | --- | --- |
-| **Input** | Paste a request (up to 5,000 characters), dictate it by voice, load a sample, build an idea from scratch with guided questions, or improve an existing idea |
+| **Input** | Import a WhatsApp chat or email thread, paste a request (up to 20,000 characters), dictate it by voice, load a sample, build an idea from scratch with guided questions, or improve an existing idea |
 | **Analysis** | Instant rule-based scan, then AI extraction of deliverables, pages, features, constraints, deadline, budget (₹), content owner, hosting and definition of done |
 | **Traceable review** | Findings grouped as Confirmed / Unclear / Missing / Current practice; vague words highlighted in the original text; click a finding to highlight its exact source phrase |
 | **Editing** | Relabel, edit, accept, dismiss (with undo) or add findings; AI items stay marked as suggestions until accepted |
 | **Clarification** | Prioritised plain-language questions; answer them in the chat or the panel; re-analyse with the client's answers while the original text stays untouched |
 | **Brief and checklist** | Editable brief built only from Confirmed findings, with "To be confirmed" for every open field, plus a deliverables checklist |
 | **Final PRD** | Six-section PRD (overview, confirmed scope, current vs target, budget and timeline, open decisions, definition of done), optionally polished by AI using only accepted findings |
-| **Approval** | Approve a brief version or request changes with a note; each decision is tied to a version |
-| **Sharing and export** | Copy questions, Markdown download, Save as PDF, WhatsApp-ready summary, shareable brief link |
+| **Changed decisions** | Both statements side by side with sender and time; neither enters the brief until the user chooses |
+| **Client portal** | Private link to one version, answers, approval or change request, "what changed" view, turn off at any time |
+| **Scope guard** | New messages compared with the approved brief; change requests sent to the client's link |
+| **Sharing and export** | Copy questions, Markdown download, Save as PDF, WhatsApp-ready summary |
 | **Project tracker** | Milestones with owner, due date and ₹ amount, synced from the brief, with a shareable progress link |
 | **Accounts and saved projects** | Sign in, save projects as numbered versions, reopen and delete them (delete removes all related data) |
 | **History** | Timeline of every analysis, edit, answer, approval and save |
@@ -130,13 +143,16 @@ sequenceDiagram
     participant C as Client
     F->>B: Paste request
     B-->>F: Findings + prioritised questions
-    F->>C: Send selected questions
-    C-->>F: Replies
-    F->>B: Enter replies
+    F->>B: Save version and create client link
+    F->>C: Send the link
+    C->>B: Answer questions, approve or ask for changes
+    B-->>F: Reply appears in the workspace
     B->>B: Original text + "Client answers" re-analysed
     B-->>F: Missing items resolved, brief updated
-    F->>C: Share brief link (version N)
-    C-->>F: Approve or request changes
+    F->>B: Paste a later client message
+    B-->>F: In scope, change or new work
+    F->>B: Send change request to the link
+    C->>B: Approve or decline it
 ```
 
 ### 4.5 Saved projects
@@ -155,13 +171,15 @@ sequenceDiagram
     participant E as Edge Function: analyze
     participant G as Gemini API
     U->>U: Instant rule scan (vague words, dates, missing decisions)
-    U->>E: POST sourceText, stream, role
-    E->>E: Validate input (non-empty, max 5,000 chars)
+    U->>E: POST sourceText or messages, stream, role
+    E->>E: Validate input (non-empty, max 20,000 chars), hourly limit
     E->>E: Server rule scan (rules.ts)
     E->>G: System rules + request wrapped in <request> tags + JSON schema
     G-->>E: Findings + questions (JSON)
     E->>E: Validate schema, labels and types
-    E->>E: Reject any quote not found in the original text
+    E->>E: Reject any quote not found in the original text or named message
+    E->>E: Only the client's own messages can confirm
+    E->>E: Check both sides of each changed decision
     E->>E: Downgrade "confirmed" items that describe vagueness
     E-->>U: Verified findings, questions, rule results
     U->>U: Merge with rule findings, de-duplicate, re-check quotes
@@ -180,6 +198,9 @@ without supporting findings is returned as "To be confirmed".
 | Rule | How it is enforced |
 | --- | --- |
 | Every Confirmed or Unclear item must quote the request word for word | Server checks each quote against the original text and rejects any that are not found; the browser checks again before showing it |
+| In a conversation, only the client can confirm | A builder's message is never accepted as Confirmed |
+| Changed decisions are never merged silently | Both quotes are kept and the user chooses |
+| Scope results are honest without AI | The word-based fallback never says "already in scope" and asks the builder to check |
 | Missing items never carry a quote | Server sets their quote to empty |
 | A point described as vague cannot be Confirmed | Server downgrades it to Unclear |
 | The brief contains only Confirmed details | The brief is built in code from Confirmed findings; all other fields read "To be confirmed" |
@@ -205,6 +226,8 @@ flowchart LR
         subgraph Functions["Edge Functions (Deno)"]
             AN[analyze]
             RP[refine-prd]
+            PO[portal]
+            SC[scope-check]
             SH[shared: rules, prompts,<br/>Gemini client, validation]
         end
         SEC[[Secrets:<br/>GEMINI_API_KEY<br/>GEMINI_MODEL]]
@@ -215,10 +238,14 @@ flowchart LR
     UI --> BB
     UI -- anon key --> AN
     UI -- anon key --> RP
+    UI -- anon key --> SC
     UI -- sign in --> AUTH
+    CL[Client's browser<br/>private link, no account] -- link token --> PO
+    PO -- one shared version only --> DB
     UI -- save / open / delete --> DB
     AN --> SH
     RP --> SH
+    SC --> SH
     SH --> GEM
     SEC -.-> SH
 ```
@@ -230,9 +257,10 @@ flowchart LR
 | Server-side exact-quote validation | The core promise holds no matter what the model returns |
 | Brief built in code, not by AI | Guarantees that only Confirmed details enter the brief |
 | Each save is a new brief version with a full snapshot | Reliable reopening; approvals refer to an exact version |
+| The client never reads the database | The `portal` function checks the link and returns one version, without the builder's chat |
 | Model name stored as a secret | The model can be changed without changing code |
 
-**Limits:** 5,000 characters per request; up to 25 findings and 6 questions per analysis; 30-second AI timeout with
+**Limits:** 20,000 characters per request; 40 AI calls per visitor per hour; up to 25 findings and 6 questions per analysis; 30-second AI timeout with
 one retry for timeouts or unreadable output (no retry on quota or key errors).
 
 ## 8. Data model and security
@@ -246,6 +274,9 @@ erDiagram
     PROJECTS ||--o{ CLARIFICATIONS : has
     PROJECTS ||--o{ BRIEFS : "versioned as"
     BRIEFS ||--o{ APPROVALS : receives
+    BRIEFS ||--o{ SHARE_LINKS : "shared by"
+    SHARE_LINKS ||--o{ CLIENT_RESPONSES : collects
+    PROJECTS ||--o{ CHANGE_REQUESTS : has
 
     PROJECTS {
         uuid id PK
@@ -303,10 +334,15 @@ erDiagram
     }
 ```
 
+Round 3 adds four tables: `share_links`, `client_responses`, `change_requests` and `api_usage`.
+
 | Security measure | Detail |
 | --- | --- |
 | Row Level Security on every table | A user can read and change only their own projects and the rows that belong to them |
 | Original request protected | `requests` has no update policy, so the original text cannot be edited |
+| Client links | A random 48-character token made by the server. It opens one version, can be turned off, and shows nothing once it is off |
+| One decision per version | The database accepts a single client decision for each version, so a double click cannot save two |
+| Visitor limit | `api_usage` stores a scrambled form of the IP address for up to about a day, only to count AI calls |
 | Full deletion | All tables use `ON DELETE CASCADE`; deleting a project removes its requests, findings, questions, briefs and approvals |
 | Secrets | The Gemini key and model live only in Supabase secrets; the browser holds only the public anon key |
 | Input limits | Empty and over-length input are rejected by the server |
@@ -327,40 +363,22 @@ erDiagram
 
 ```
 BriefReady/
-├── README.md
-├── web/                                  React web app
-│   ├── index.html
-│   ├── package.json
-│   ├── vite.config.ts
-│   ├── .env.example                      Public Supabase settings template
-│   ├── public/assets/brand/logo.png
-│   └── src/
-│       ├── main.jsx
-│       ├── App.jsx                       Workspace: chat, review, brief, PRD, tracker, exports
-│       ├── index.css
-│       ├── components/
-│       │   ├── AccountModal.jsx          Sign in, save, open and delete projects
-│       │   └── AmbientStarfield.jsx      Background visual
-│       └── lib/
-│           ├── supabase.js               Supabase client
-│           ├── api.js                    Edge Function calls
-│           └── projects.js               Saved projects (all seven tables)
+├── eval/                     Test conversations, expected answers and the evaluation script
+├── web/src/
+│   ├── App.jsx               Workspace: chat, review, brief, PRD, tracker, exports
+│   ├── main.jsx              Opens the workspace or the client portal
+│   ├── components/
+│   │   ├── ImportChat.jsx, ConversationView.jsx           Conversation import and changed decisions
+│   │   ├── ClientPortal.jsx, ShareLinkPanel.jsx           Client's page, builder's links and replies
+│   │   ├── ScopeGuard.jsx                                 Scope check and change requests
+│   │   └── AccountModal.jsx, DemoButton.jsx               Accounts, saved projects, demo
+│   └── lib/                  parseChat, conflicts, answers, api, projects, sampleProject, lib.test
 └── supabase/
-    ├── config.toml
-    ├── migrations/
-    │   ├── 20261212000000_create_briefready_tables.sql    Tables and RLS policies
-    │   └── 20261212000100_seed_question_library.sql       Guided-question seed data
+    ├── migrations/           Tables, security rules, guided-question data, Round 3 tables
     └── functions/
-        ├── analyze/index.ts              Input checks, rule scan, Gemini, validation
-        ├── refine-prd/index.ts           PRD polishing from accepted findings only
-        ├── _shared/
-        │   ├── rules.ts                  Vague words, dates, missing-decision checklist
-        │   ├── rules.test.ts
-        │   ├── prompt.ts                 System prompts and JSON schemas
-        │   ├── gemini.ts                 Gemini client, retry and error mapping
-        │   ├── validate.ts               Exact-quote and schema validation
-        │   └── cors.ts
-        └── tests/functions.test.ts       Function tests with a simulated Gemini
+        ├── analyze, refine-prd, portal, scope-check
+        ├── _shared/          Rules, prompts, Gemini client, validation, messages, usage limit, database
+        └── tests/            Function tests with a simulated Gemini
 ```
 
 ## 11. Running and deploying
@@ -380,7 +398,8 @@ Without `.env.local` the app runs with rule-based analysis only; AI and saving a
 
 ### Deploy the backend (Supabase)
 
-1. Run the two SQL files in `supabase/migrations/` in order (SQL Editor, or `npx supabase db push`).
+1. Run the SQL files in `supabase/migrations/` in date order (SQL Editor, or `npx supabase db push`).
+   Skip any file that was already run.
 2. Set the secrets and deploy the functions:
 
 ```bash
@@ -389,9 +408,12 @@ npx supabase secrets set GEMINI_API_KEY=<key>
 npx supabase secrets set GEMINI_MODEL=gemini-flash-latest
 npx supabase functions deploy analyze
 npx supabase functions deploy refine-prd
+npx supabase functions deploy portal
+npx supabase functions deploy scope-check
 ```
 
-3. In **Authentication → URL Configuration**, set the Site URL to the deployed web address.
+3. In **Authentication**, set the Site URL to the deployed web address and turn on **anonymous sign-ins**. The demo
+   button needs this to save projects and create client links.
 
 ### Deploy the web app (Vercel)
 
@@ -402,40 +424,45 @@ Import the repository, set **Root Directory** to `web`, add the environment vari
 
 | What | How | Result |
 | --- | --- | --- |
-| Edge Functions | `deno test --allow-env supabase/functions/tests/` with a simulated Gemini | 13 tests pass: empty and over-length input, CORS, quote validation with positions, rejection of invented quotes, downgrade of vague "confirmed" items, quota error, retry on unreadable output, missing key, prompt-injection wrapping, PRD gaps filled with "To be confirmed" |
-| Rule scan | `deno test supabase/functions/_shared/rules.test.ts` | Vague terms, dates and missing decisions on sample requests |
-| Database security | Migrations applied to PostgreSQL and the save flow run as two users | User B sees none of User A's data; original text cannot be updated; logged-out visitors read only the question library; delete cascades to all tables |
+| Edge Functions and rule scan | `deno test --allow-env --no-check supabase/functions/` with a simulated Gemini | 31 tests pass: input limits, quote checks, invented quotes rejected, only the client confirms, changed decisions, link creation, wrong and turned-off links, client answers and decisions, scope results and fallback |
+| Chat reading, changed decisions and short replies | `cd web && npm test` | 10 tests pass: Android, iPhone and email formats, media and system lines, budgets, dates, vague replies |
+| Database security | All migrations on PostgreSQL 16, as two users and a logged-out visitor | Each user sees only their own rows; a logged-out visitor sees none; client answers cannot be edited |
 | Web app | `npm run lint` and `npm run build` | Type check and production build pass |
-| End to end | Browser run against the Edge Functions | Analysis, quote highlighting, PRD polishing, AI-unavailable fallback, non-answers kept out of the brief |
+| Whole journey in a browser | Demo, choose budget, save, link, client answers and approves on a phone screen, reply returns, scope check, change request, version 2, link turned off | Passes with a simulated Gemini and a local database |
+| Checks without AI | `node eval/run.mjs --no-ai` | [eval/results-no-ai.md](eval/results-no-ai.md): 15 synthetic conversations |
+| Real Gemini | `node eval/run.mjs` | Writes `eval/results.md`: 20 cases |
 
 ## 13. Limitations and roadmap
 
 **Current limitations**
 
-- Requests are limited to 5,000 characters and one request per analysis.
-- The guided path uses questions built into the app; the `question_library` table is seeded for future use.
-- The share link carries the brief inside the URL and opens an editable copy, not a read-only view.
-- Rate limiting relies on input limits and the Gemini quota; there is no per-user limit yet.
-- AI quality depends on the configured Gemini model; all AI output is verified, but recall of every vague term is
-  not guaranteed.
+- The test set is synthetic. The numbers describe that set and not every real client chat.
+- WhatsApp text exports only. Voice notes and images in a chat are skipped, and the app says how many lines it skipped.
+- Voice input depends on the browser (it works best in Chrome).
+- A finding whose quote is not word for word in the text is dropped, so the AI can miss a point that it paraphrased.
+- Anyone who has a client link can open it until it is turned off. The app does not check who the client is.
+- The guided path uses questions built into the app; the `question_library` table is not read yet.
 
-**Roadmap**
+**Roadmap, in this order**
 
-- WhatsApp and email import
-- Live client sign-off with a read-only link
-- Indian language support
-- Per-user rate limits and usage dashboard
+| Next | Why |
+| --- | --- |
+| 1. Test with real client chats, with permission | Shows what the AI misses before we add more |
+| 2. Email or WhatsApp alert when a client replies | Today the builder must have the project open to see it |
+| 3. Optional code to open a client link | Makes it clearer who approved |
+| 4. Telugu and Hindi script, then voice notes | Many clients write or speak this way, and it needs its own tests |
+| 5. Team workspaces | Useful once single builders use it regularly |
 
 ## 14. Tools and AI disclosure
 
 | Tool | Use |
 | --- | --- |
 | Google AI Studio (Build) | Generated the first version of the web interface from the team's prompts and design decisions |
-| Claude (Anthropic) | Assisted with the Supabase Edge Functions, validation logic, tests, the saved-projects feature and integration changes |
-| Google Gemini API | Used inside the product for extraction and PRD wording. Model in use: _record the exact model name_ |
+| Claude (Anthropic) | Round 2: helped with the Edge Functions, validation, tests and saved projects. Round 3: wrote much of the code for the import, portal, scope guard, tests and evaluation script from the team's plan, and joined the team's screens to the backend |
+| Google Gemini API | Used inside the product for extraction and PRD wording. Model setting: `gemini-flash-latest` |
 | Libraries and services | React, Vite, Tailwind CSS, lucide-react, @supabase/supabase-js, Supabase, Vercel, Deno, Google Fonts |
 
-All generated code was reviewed, tested and integrated by the team.
+Each member checks and tests their own part before it is merged.
 
 ## 15. Team
 
@@ -443,7 +470,7 @@ All generated code was reviewed, tested and integrated by the team.
 
 | Member | Role |
 | --- | --- |
-| K. Sankar Rao | Team Lead · backend, AI pipeline, deployment |
-| L. Lalitha Haasini | Database, security rules, rule-based scan, evaluation |
-| G. Bhavadeep | Frontend · input and review experience, user research |
-| Y. Monika | Frontend · brief, questions, guided path, accessibility, usability |
+| K. Sankar Rao | Team Lead · backend, AI pipeline, portal and scope functions, demo access, deployment |
+| L. Lalitha Haasini | Database, security rules, evaluation set, documentation |
+| G. Bhavadeep | Frontend · workspace, conversation import, changed decisions, re-analysis |
+| Y. Monika | Frontend · client portal, client links, scope guard, accessibility, usability |
