@@ -30,7 +30,7 @@ async function callOnce(system: string, userText: string, schema: unknown): Prom
           responseMimeType: "application/json",
           responseSchema: schema,
           temperature: 0.2,
-          maxOutputTokens: 4096,
+          maxOutputTokens: 8192,
         },
       }),
       signal: AbortSignal.timeout(30_000),

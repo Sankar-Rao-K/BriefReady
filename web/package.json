@@ -8,7 +8,8 @@
     "start": "vite preview",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "node --test src/lib/lib.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

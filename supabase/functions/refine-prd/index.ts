@@ -3,7 +3,7 @@
 // Rewrites the PRD sections in clean prose, ONLY from findings the user kept.
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { FRIENDLY, GeminiError, generateJson, geminiModel } from "../_shared/gemini.ts";
-import { PRD_FIELDS, PRD_SCHEMA, PRD_SYSTEM_PROMPT } from "../_shared/prompt.ts";
+import { asData, PRD_FIELDS, PRD_SCHEMA, PRD_SYSTEM_PROMPT } from "../_shared/prompt.ts";
 import { validatePrd } from "../_shared/validate.ts";
 
 export async function handleRefinePrd(req: Request): Promise<Response> {
@@ -34,7 +34,7 @@ export async function handleRefinePrd(req: Request): Promise<Response> {
   const openQuestions = (Array.isArray(body?.openQuestions) ? body.openQuestions : [])
     // deno-lint-ignore no-explicit-any
     .slice(0, 10).map((q: any) => String(q?.text ?? "").slice(0, 300));
-  const source = typeof body?.sourceText === "string" ? body.sourceText.slice(0, 5000) : "";
+  const source = typeof body?.sourceText === "string" ? asData(body.sourceText.slice(0, 20000)) : "";
 
   const userPrompt = `Stream: ${String(body?.stream ?? "General").slice(0, 60)}\n` +
     `Role: ${body?.role === "client" ? "client" : "freelancer"}\n\n` +

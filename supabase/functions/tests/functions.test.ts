@@ -12,7 +12,6 @@ function eq(a: unknown, b: unknown, msg = "") {
   }
 }
 
-const realFetch = globalThis.fetch;
 let geminiCalls = 0;
 
 /** Make the next Gemini calls return these responses, in order. */
@@ -46,8 +45,8 @@ Deno.test("empty input is refused with a clear message", async () => {
   assert((await res.json()).error.includes("paste"), "message should ask to paste");
 });
 
-Deno.test("input over 5000 characters is refused", async () => {
-  const res = await post(handleAnalyze, { sourceText: "a".repeat(5001) });
+Deno.test("input over 20,000 characters is refused", async () => {
+  const res = await post(handleAnalyze, { sourceText: "a".repeat(20001) });
   eq(res.status, 400);
 });
 
@@ -159,8 +158,4 @@ Deno.test("refine-prd fills every section and marks gaps 'To be confirmed'", asy
 Deno.test("refine-prd refuses an empty findings list", async () => {
   const res = await post(handleRefinePrd, { acceptedFindings: [] });
   eq(res.status, 400);
-});
-
-Deno.test("restore fetch", () => {
-  globalThis.fetch = realFetch;
 });

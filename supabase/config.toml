@@ -8,3 +8,11 @@ verify_jwt = true
 
 [functions.refine-prd]
 verify_jwt = true
+
+# Round 3. The client has no account, so the web app sends the public key;
+# the portal then checks the private link token itself.
+[functions.portal]
+verify_jwt = true
+
+[functions.scope-check]
+verify_jwt = true

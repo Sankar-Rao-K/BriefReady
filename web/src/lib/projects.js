@@ -3,7 +3,7 @@
 import { supabase } from './supabase.js';
 
 const SNAPSHOT_VERSION = 1;
-const MAX_REQUEST_CHARS = 5000;
+export const MAX_REQUEST_CHARS = 20000;
 const LABELS = new Set(['confirmed', 'unclear', 'missing']);
 const STATES = new Set(['requested', 'current_practice', 'considering', 'undecided']);
 const ORIGINS = new Set(['rule', 'ai', 'user']);
@@ -35,6 +35,19 @@ export async function signUp(email, password) {
   const { data, error } = await requireClient().auth.signUp({ email, password });
   if (error) throw error;
   return { needsConfirmation: !data.session };
+}
+
+/** Reviewer access without an account. Each visitor gets a private, temporary login.
+ *  If anonymous sign-ins are off in Supabase, the shared demo account is used instead. */
+export async function signInAsDemo() {
+  const db = requireClient();
+  if (await getCurrentUser()) return;
+  const { error } = await db.auth.signInAnonymously();
+  if (!error) return;
+  const email = import.meta.env.VITE_DEMO_EMAIL;
+  const password = import.meta.env.VITE_DEMO_PASSWORD;
+  if (!email || !password) throw error;
+  await signIn(email, password);
 }
 
 export async function signOut() {
@@ -78,7 +91,7 @@ function clarificationRows(questions, projectId) {
       question: q.text,
       priority: i + 1,
       answer: q.answerText || null,
-      status: q.answered ? 'answered' : q.selected === false ? 'dropped' : 'open',
+      status: q.answered ? 'answered' : q.selected === false ? 'dropped' : q.notSure ? 'not_sure' : 'open',
     }));
 }
 
@@ -96,7 +109,7 @@ function check(result, what) {
  * Saves the current workspace. Each save creates a new brief version (v1, v2, ...).
  * The original request rows are never changed; a new row is added only when the text changes.
  */
-export async function saveProject({ session, brief, prd, name }) {
+export async function saveProject({ session, brief, prd, quotes, name }) {
   const db = requireClient();
   const user = await getCurrentUser();
   if (!user) throw new Error('Please sign in to save projects.');
@@ -121,7 +134,7 @@ export async function saveProject({ session, brief, prd, name }) {
     projectId = created.id;
   }
 
-  // 2. Original request (only stored if it fits the 5,000-character rule)
+  // 2. Original request (only stored if it fits the 20,000-character rule)
   const text = session.sourceText || '';
   let requestId = null;
   if (text.trim() && text.length <= MAX_REQUEST_CHARS) {
@@ -133,7 +146,8 @@ export async function saveProject({ session, brief, prd, name }) {
     if (latest && latest.original_text === text) {
       requestId = latest.id;
     } else {
-      const kind = text.includes('\n\nClient answers:\n') ? 'with_answers' : 'original';
+      const kind = session.conversation ? 'conversation'
+        : text.includes('\n\nClient answers:\n') ? 'with_answers' : 'original';
       requestId = check(
         await db.from('requests').insert({ project_id: projectId, original_text: text, kind })
           .select('id').single(),
@@ -165,7 +179,7 @@ export async function saveProject({ session, brief, prd, name }) {
       status: session.approvalStatus || 'draft',
       content: {
         snapshotVersion: SNAPSHOT_VERSION,
-        brief: brief ?? null,
+        brief: brief ? { ...brief, quotes: quotes ?? {} } : null, // the portal shows these quotes
         prd: prd ?? null,
         session: snapshotOf({ ...session, projectId, projectName }),
       },
@@ -174,7 +188,8 @@ export async function saveProject({ session, brief, prd, name }) {
   );
 
   // 5. Client decision on this exact version (plan feature C2)
-  if (session.approvalStatus === 'approved' || session.approvalStatus === 'changes_requested') {
+  if (session.approvalSource !== 'client'
+    && (session.approvalStatus === 'approved' || session.approvalStatus === 'changes_requested')) {
     check(
       await db.from('approvals').insert({
         brief_id: savedBrief.id,
@@ -185,7 +200,7 @@ export async function saveProject({ session, brief, prd, name }) {
     );
   }
 
-  return { projectId, projectName, version };
+  return { projectId, projectName, version, briefId: savedBrief.id };
 }
 
 // ---------------------------------------------------------------- list / open / delete
@@ -215,7 +230,7 @@ export async function loadProject(id) {
   const db = requireClient();
   const project = check(await db.from('projects').select('id, name').eq('id', id).single(), 'project');
   const latest = check(
-    await db.from('briefs').select('version, content').eq('project_id', id)
+    await db.from('briefs').select('id, version, content').eq('project_id', id)
       .order('version', { ascending: false }).limit(1).maybeSingle(),
     'project'
   );
@@ -225,7 +240,9 @@ export async function loadProject(id) {
     ...snap,
     projectId: project.id,
     projectName: project.name,
+    briefId: latest.id,
     savedVersion: latest.version,
+    briefVersion: latest.version,
     messages: (snap.messages || []).map((m) => ({ ...m, animate: false })),
   };
 }

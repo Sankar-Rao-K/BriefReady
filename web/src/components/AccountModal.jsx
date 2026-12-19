@@ -15,14 +15,14 @@ import {
 } from '../lib/projects.js';
 
 const inputCls =
-  'w-full rounded-xl border border-[#B8D4FF] bg-white px-3 py-2.5 text-sm text-[#102C59] ' +
-  'focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#B8D4FF]';
+  'w-full rounded-xl border border-sky-300/35 bg-[#063b54] px-3 py-2.5 text-sm text-white ' +
+  'focus:outline-none focus:border-sky-300 focus:ring-2 focus:ring-sky-400/40';
 const primaryBtn =
   'inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white ' +
-  'bg-[#2563EB] hover:bg-[#1646A5] rounded-xl disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+  'bg-[#0284C7] hover:bg-[#0369A1] rounded-xl disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
 const secondaryBtn =
-  'inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#102C59] ' +
-  'bg-white border border-[#B8D4FF] hover:border-[#2563EB] rounded-xl cursor-pointer disabled:opacity-50';
+  'inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white ' +
+  'bg-[#063b54] border border-sky-300/35 hover:border-sky-300 rounded-xl cursor-pointer disabled:opacity-50';
 
 function suggestName(session) {
   if (session?.projectName) return session.projectName;
@@ -31,7 +31,7 @@ function suggestName(session) {
   return text ? text.slice(0, 48) + (text.length > 48 ? '…' : '') : 'Untitled project';
 }
 
-export default function AccountModal({ open, onClose, session, brief, prd, onSaved, onOpenProject }) {
+export default function AccountModal({ open, onClose, session, brief, prd, quotes, onSaved, onOpenProject }) {
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
   const [mode, setMode] = useState('signin');
@@ -119,7 +119,7 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
     setBusy(true);
     setMessage(null);
     try {
-      const result = await saveProject({ session, brief, prd, name: projectName });
+      const result = await saveProject({ session, brief, prd, quotes, name: projectName });
       onSaved(result);
       setMessage({ kind: 'success', text: `Saved "${result.projectName}" (save ${result.version}).` });
       refreshProjects();
@@ -168,6 +168,8 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
 
   if (!open) return null;
 
+  // One reviewer must not remove the shared sample for the next one.
+  const sharedDemo = Boolean(user?.email) && user.email === import.meta.env.VITE_DEMO_EMAIL;
   const canSave = Boolean(session?.roleConfirmed && session?.sourceText && session.sourceText.trim());
 
   return (
@@ -176,23 +178,23 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
         type="button"
         aria-label="Close projects panel"
         onClick={onClose}
-        className="absolute inset-0 bg-[#102C59]/35 backdrop-blur-[2px] cursor-default"
+        className="absolute inset-0 bg-black/55 backdrop-blur-[2px] cursor-default"
       />
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="account-title"
-        className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl bg-[#F8FBFF] border border-[#B8D4FF] shadow-2xl"
+        className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl bg-[#053349] border border-sky-300/35 shadow-2xl"
       >
-        <header className="sticky top-0 flex items-center justify-between gap-3 px-5 py-4 bg-[#F8FBFF] border-b border-[#B8D4FF]/70">
-          <h2 id="account-title" className="font-display text-lg font-bold text-[#102C59]">
+        <header className="sticky top-0 flex items-center justify-between gap-3 px-5 py-4 bg-[#053349] border-b border-sky-300/35/70">
+          <h2 id="account-title" className="font-display text-lg font-bold text-white">
             {user ? 'My Projects' : 'Sign in to save projects'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="p-2 rounded-lg text-[#506B94] hover:text-[#102C59] hover:bg-[#DCEBFF] cursor-pointer"
+            className="p-2 rounded-lg text-sky-100/80 hover:text-white hover:bg-white/10 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -207,7 +209,7 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
                   ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]'
                   : message.kind === 'success'
                   ? 'bg-[#ECFDF5] border-[#6EE7B7] text-[#065F46]'
-                  : 'bg-[#EFF6FF] border-[#B8D4FF] text-[#1E3A8A]'
+                  : 'bg-[#EFF6FF] border-sky-300/35 text-[#1E3A8A]'
               }`}
             >
               {message.kind === 'error' ? (
@@ -220,19 +222,19 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
           )}
 
           {!isSupabaseConfigured ? (
-            <p className="text-sm text-[#506B94] leading-relaxed">
+            <p className="text-sm text-sky-100/80 leading-relaxed">
               Saving is not available because this copy of BriefReady is not connected to Supabase. Your work is
               still kept on this device, and you can share it with the brief link.
             </p>
           ) : checking ? (
-            <p className="text-sm text-[#506B94]">Checking your account…</p>
+            <p className="text-sm text-sky-100/80">Checking your account…</p>
           ) : !user ? (
             <form onSubmit={handleAuth} className="space-y-4">
-              <p className="text-sm text-[#506B94] leading-relaxed">
+              <p className="text-sm text-sky-100/80 leading-relaxed">
                 An account is only needed to save and reopen projects. Analysing, editing and copying work without one.
               </p>
               <div className="space-y-1.5">
-                <label htmlFor="acct-email" className="block text-xs font-semibold text-[#102C59]">
+                <label htmlFor="acct-email" className="block text-xs font-semibold text-white">
                   Email
                 </label>
                 <input
@@ -247,7 +249,7 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
                 />
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="acct-password" className="block text-xs font-semibold text-[#102C59]">
+                <label htmlFor="acct-password" className="block text-xs font-semibold text-white">
                   Password (8 or more characters)
                 </label>
                 <input
@@ -271,7 +273,7 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
                     setMode(mode === 'signin' ? 'signup' : 'signin');
                     setMessage(null);
                   }}
-                  className="text-xs font-medium text-[#2563EB] hover:text-[#1646A5] underline underline-offset-2 cursor-pointer"
+                  className="text-xs font-medium text-[#7DD3FC] hover:text-white underline underline-offset-2 cursor-pointer"
                 >
                   {mode === 'signin' ? 'New here? Create an account' : 'Already have an account? Sign in'}
                 </button>
@@ -279,9 +281,9 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
             </form>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#506B94]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-sky-100/80">
                 <span>
-                  Signed in as <strong className="text-[#102C59]">{user.email}</strong>
+                  Signed in as <strong className="text-white">{user.email || 'demo visitor (temporary)'}</strong>
                 </span>
                 <button type="button" onClick={handleSignOut} className={secondaryBtn}>
                   <LogOut className="w-3.5 h-3.5" />
@@ -289,13 +291,13 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
                 </button>
               </div>
 
-              <div className="rounded-xl border border-[#B8D4FF] bg-white p-4 space-y-3">
-                <h3 className="text-sm font-bold text-[#102C59]">
+              <div className="rounded-xl border border-sky-300/35 bg-[#063b54] p-4 space-y-3">
+                <h3 className="text-sm font-bold text-white">
                   {session?.projectId ? 'Save a new version of this project' : 'Save current project'}
                 </h3>
                 {canSave ? (
                   <>
-                    <label htmlFor="acct-project-name" className="block text-xs font-semibold text-[#102C59]">
+                    <label htmlFor="acct-project-name" className="block text-xs font-semibold text-white">
                       Project name
                     </label>
                     <input
@@ -310,35 +312,35 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
                       <Save className="w-3.5 h-3.5" />
                       {busy ? 'Saving…' : 'Save project'}
                     </button>
-                    <p className="text-[11px] text-[#506B94] leading-relaxed">
+                    <p className="text-[11px] text-sky-100/80 leading-relaxed">
                       Saves the original request, findings, questions, brief, PRD and approval status. Every save
                       is kept as a new version.
                     </p>
                   </>
                 ) : (
-                  <p className="text-xs text-[#506B94]">Analyse a request first, then save it here.</p>
+                  <p className="text-xs text-sky-100/80">Analyse a request first, then save it here.</p>
                 )}
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-sm font-bold text-[#102C59]">Saved projects</h3>
+                <h3 className="text-sm font-bold text-white">Saved projects</h3>
                 {projects === null ? (
-                  <p className="text-xs text-[#506B94]">Loading…</p>
+                  <p className="text-xs text-sky-100/80">Loading…</p>
                 ) : projects.length === 0 ? (
-                  <p className="text-xs text-[#506B94]">No saved projects yet.</p>
+                  <p className="text-xs text-sky-100/80">No saved projects yet.</p>
                 ) : (
                   <ul className="space-y-2">
                     {projects.map((p) => (
                       <li
                         key={p.id}
-                        className={`rounded-xl border bg-white p-3 ${
-                          session?.projectId === p.id ? 'border-[#2563EB]' : 'border-[#B8D4FF]'
+                        className={`rounded-xl border bg-[#063b54] p-3 ${
+                          session?.projectId === p.id ? 'border-[#5EEAD4]' : 'border-sky-300/35'
                         }`}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#102C59] break-words">{p.name}</p>
-                            <p className="text-[11px] text-[#506B94]">
+                            <p className="text-sm font-semibold text-white break-words">{p.name}</p>
+                            <p className="text-[11px] text-sky-100/80">
                               {p.inputPath === 'guided' ? 'Guided start' : 'Pasted request'} · save{' '}
                               {p.latestVersion} · {p.latestStatus.replace('_', ' ')} ·{' '}
                               {new Date(p.updatedAt).toLocaleString()}
@@ -347,7 +349,7 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
                           </div>
                           {confirmDeleteId === p.id ? (
                             <div className="flex items-center gap-2">
-                              <span className="text-[11px] font-semibold text-[#991B1B]">Delete everything?</span>
+                              <span className="text-[11px] font-semibold text-rose-200">Delete everything?</span>
                               <button
                                 type="button"
                                 disabled={busy}
@@ -371,6 +373,7 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
                                 <FolderOpen className="w-3.5 h-3.5" />
                                 Open
                               </button>
+                              {!sharedDemo && (
                               <button
                                 type="button"
                                 disabled={busy}
@@ -380,6 +383,7 @@ export default function AccountModal({ open, onClose, session, brief, prd, onSav
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
+                              )}
                             </div>
                           )}
                         </div>

@@ -1,6 +1,9 @@
 
 import { scanRequest } from "./rules.ts";
-import { assertEquals } from "jsr:@std/assert";
+// A local check keeps these tests free of downloads, so they also run offline.
+function assertEquals(a: unknown, b: unknown, msg = "") {
+  if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg} expected ${JSON.stringify(b)} got ${JSON.stringify(a)}`);
+}
 
 Deno.test("example from the problem statement", () => {
   const r = scanRequest("Build a modern website quickly.");
