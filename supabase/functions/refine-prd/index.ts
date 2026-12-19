@@ -2,7 +2,7 @@
 // Body: { stream, role, sourceText, acceptedFindings: Finding[], openQuestions: Question[] }
 // Rewrites the PRD sections in clean prose, ONLY from findings the user kept.
 import { corsHeaders, json } from "../_shared/cors.ts";
-import { FRIENDLY, GeminiError, generateJson, geminiModel } from "../_shared/gemini.ts";
+import { FRIENDLY, GeminiError, generateJson } from "../_shared/gemini.ts";
 import { asData, PRD_FIELDS, PRD_SCHEMA, PRD_SYSTEM_PROMPT } from "../_shared/prompt.ts";
 import { validatePrd } from "../_shared/validate.ts";
 
@@ -43,8 +43,9 @@ export async function handleRefinePrd(req: Request): Promise<Response> {
     `Open questions (write these as 'To be confirmed'):\n${JSON.stringify(openQuestions, null, 2)}`;
 
   try {
-    const ai = await generateJson(PRD_SYSTEM_PROMPT, userPrompt, PRD_SCHEMA);
-    return json({ prd: validatePrd(ai, PRD_FIELDS), model: geminiModel() });
+    let model = "";
+    const ai = await generateJson(PRD_SYSTEM_PROMPT, userPrompt, PRD_SCHEMA, (name) => model = name);
+    return json({ prd: validatePrd(ai, PRD_FIELDS), model });
   } catch (e) {
     const code = e instanceof GeminiError ? e.code : "AI_UNAVAILABLE";
     if (!(e instanceof GeminiError)) console.error("refine-prd failed:", e);

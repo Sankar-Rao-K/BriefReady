@@ -260,8 +260,8 @@ flowchart LR
 | The client never reads the database | The `portal` function checks the link and returns one version, without the builder's chat |
 | Model name stored as a secret | The model can be changed without changing code |
 
-**Limits:** 20,000 characters per request; 40 AI calls per visitor per hour; up to 25 findings and 6 questions per analysis; 30-second AI timeout with
-one retry for timeouts or unreadable output (no retry on quota or key errors).
+**Limits:** 20,000 characters per request; 40 AI calls per visitor per hour; up to 25 findings and 6 questions per analysis; 25 seconds for each AI
+model and 55 seconds in total. If a model is busy, retired or out of quota, the next one is tried.
 
 ## 8. Data model and security
 
@@ -424,7 +424,7 @@ Import the repository, set **Root Directory** to `web`, add the environment vari
 
 | What | How | Result |
 | --- | --- | --- |
-| Edge Functions and rule scan | `deno test --allow-env --no-check supabase/functions/` with a simulated Gemini | 31 tests pass: input limits, quote checks, invented quotes rejected, only the client confirms, changed decisions, link creation, wrong and turned-off links, client answers and decisions, scope results and fallback |
+| Edge Functions and rule scan | `deno test --allow-env --no-check supabase/functions/` with a simulated Gemini | 33 tests pass: input limits, quote checks, invented quotes rejected, only the client confirms, changed decisions, link creation, wrong and turned-off links, client answers and decisions, scope results and fallback |
 | Chat reading, changed decisions and short replies | `cd web && npm test` | 10 tests pass: Android, iPhone and email formats, media and system lines, budgets, dates, vague replies |
 | Database security | All migrations on PostgreSQL 16, as two users and a logged-out visitor | Each user sees only their own rows; a logged-out visitor sees none; client answers cannot be edited |
 | Web app | `npm run lint` and `npm run build` | Type check and production build pass |
@@ -459,7 +459,7 @@ Import the repository, set **Root Directory** to `web`, add the environment vari
 | --- | --- |
 | Google AI Studio (Build) | Generated the first version of the web interface from the team's prompts and design decisions |
 | Claude (Anthropic) | Round 2: helped with the Edge Functions, validation, tests and saved projects. Round 3: wrote much of the code for the import, portal, scope guard, tests and evaluation script from the team's plan, and joined the team's screens to the backend |
-| Google Gemini API | Used inside the product for extraction and PRD wording. Model setting: `gemini-flash-latest` |
+| Google Gemini API | Used inside the product for extraction and PRD wording. Models, in order: `gemini-flash-latest`, `gemini-3.6-flash`, `gemini-3.5-flash-lite` |
 | Libraries and services | React, Vite, Tailwind CSS, lucide-react, @supabase/supabase-js, Supabase, Vercel, Deno, Google Fonts |
 
 Each member checks and tests their own part before it is merged.

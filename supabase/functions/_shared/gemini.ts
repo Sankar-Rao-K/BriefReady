@@ -7,45 +7,54 @@ export class GeminiError extends Error {
   }
 }
 
-export function geminiModel(): string {
-  return Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
+/** Tried in this order. The next model is used when one is busy, retired or out of quota. */
+export function geminiModels(): string[] {
+  return [...new Set([
+    Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+  ])];
 }
 
 const API_BASE = Deno.env.get("GEMINI_API_BASE") ||
   "https://generativelanguage.googleapis.com/v1beta";
+const TOTAL_MS = 55_000; // the web app stops waiting after 65 seconds
+const PER_CALL_MS = 25_000;
 
-async function callOnce(system: string, userText: string, schema: unknown): Promise<unknown> {
+async function callOnce(model: string, system: string, userText: string, schema: unknown, ms: number) {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw new GeminiError("NO_API_KEY", "Gemini API key is not configured on the server.");
 
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/models/${geminiModel()}:generateContent`, {
+    res = await fetch(`${API_BASE}/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      // No temperature: Google retired it, and newer models answer HTTP 400 when it is sent.
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: userText }] }],
         generationConfig: {
           responseMimeType: "application/json",
           responseSchema: schema,
-          temperature: 0.2,
-          maxOutputTokens: 8192,
+          thinkingConfig: { thinkingLevel: "low" },
+          maxOutputTokens: 16384,
         },
       }),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(ms),
     });
   } catch (_e) {
-    throw new GeminiError("AI_UNAVAILABLE", "Gemini could not be reached (timeout or network).");
+    throw new GeminiError("AI_UNAVAILABLE", `${model}: timeout or network error`);
   }
 
-  if (res.status === 429) throw new GeminiError("QUOTA_EXCEEDED", "Gemini quota reached.");
-  if (res.status === 401 || res.status === 403) {
-    throw new GeminiError("AUTH_ERROR", "Gemini API key is invalid or not authorised.");
-  }
   if (!res.ok) {
-    console.error("Gemini HTTP", res.status, (await res.text()).slice(0, 500));
-    throw new GeminiError("AI_UNAVAILABLE", `Gemini returned HTTP ${res.status}.`);
+    const detail = (await res.text()).slice(0, 500);
+    console.error("Gemini", model, "HTTP", res.status, detail);
+    if (res.status === 429) throw new GeminiError("QUOTA_EXCEEDED", `${model}: HTTP 429`);
+    if (res.status === 401 || res.status === 403 || /API[_ ]KEY[_ ]INVALID|API key (not valid|expired)/i.test(detail)) {
+      throw new GeminiError("AUTH_ERROR", `${model}: HTTP ${res.status}, API key refused`);
+    }
+    throw new GeminiError("AI_UNAVAILABLE", `${model}: HTTP ${res.status}`);
   }
 
   const data = await res.json();
@@ -58,20 +67,32 @@ async function callOnce(system: string, userText: string, schema: unknown): Prom
   try {
     return JSON.parse(raw);
   } catch {
-    throw new GeminiError("BAD_OUTPUT", "Gemini returned text that is not valid JSON.");
+    throw new GeminiError("BAD_OUTPUT", `${model}: answer was not valid JSON`);
   }
 }
 
-/** One retry for broken JSON or a temporary failure; never retries quota or auth errors. */
-export async function generateJson(system: string, userText: string, schema: unknown) {
-  try {
-    return await callOnce(system, userText, schema);
-  } catch (e) {
-    if (e instanceof GeminiError && (e.code === "AI_UNAVAILABLE" || e.code === "BAD_OUTPUT")) {
-      return await callOnce(system, userText, schema);
+/** Tries each model once. Key problems stop at once, because no other model would help.
+ *  onModel receives the name of the model that answered. */
+export async function generateJson(
+  system: string, userText: string, schema: unknown, onModel: (name: string) => void = () => {},
+) {
+  const stopAt = Date.now() + TOTAL_MS;
+  const errors: GeminiError[] = [];
+  for (const model of geminiModels()) {
+    const left = stopAt - Date.now();
+    if (left < 3000) break;
+    try {
+      const answer = await callOnce(model, system, userText, schema, Math.min(PER_CALL_MS, left));
+      onModel(model);
+      return answer;
+    } catch (e) {
+      if (!(e instanceof GeminiError) || e.code === "NO_API_KEY" || e.code === "AUTH_ERROR") throw e;
+      errors.push(e);
     }
-    throw e;
   }
+  // "Quota used up" is shown only when every model said so.
+  const main = errors.find((e) => e.code !== "QUOTA_EXCEEDED") ?? errors[0];
+  throw new GeminiError(main.code, errors.map((e) => e.message).join("; "));
 }
 
 export const FRIENDLY: Record<GeminiError["code"], { status: number; message: string }> = {

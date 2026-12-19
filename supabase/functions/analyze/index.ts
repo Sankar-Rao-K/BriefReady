@@ -5,7 +5,7 @@
 // With messages, every finding names its message and contradictions come back as conflicts.
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { scanRequest } from "../_shared/rules.ts";
-import { FRIENDLY, GeminiError, generateJson, geminiModel } from "../_shared/gemini.ts";
+import { FRIENDLY, GeminiError, generateJson } from "../_shared/gemini.ts";
 import {
   ANALYZE_SCHEMA, ANALYZE_SYSTEM_PROMPT, asData, CONVERSATION_RULES, CONVERSATION_SCHEMA,
 } from "../_shared/prompt.ts";
@@ -56,11 +56,13 @@ export async function handleAnalyze(req: Request): Promise<Response> {
     `<request>\n${messages ? messagesForPrompt(messages) : asData(text)}\n</request>\n\n` +
     `Return the JSON for this request.`;
 
+  let model = "";
   try {
     const ai = await generateJson(
       messages ? ANALYZE_SYSTEM_PROMPT + "\n" + CONVERSATION_RULES : ANALYZE_SYSTEM_PROMPT,
       userPrompt,
       messages ? CONVERSATION_SCHEMA : ANALYZE_SCHEMA,
+      (name) => model = name,
     );
     const { findings, questions, rejected } = validateAnalysis(ai, text, messages);
     if (rejected.length) console.warn("Rejected AI findings:", rejected.map((r) => r.reason).join(", "));
@@ -71,13 +73,13 @@ export async function handleAnalyze(req: Request): Promise<Response> {
       rules,
       rejected_count: rejected.length,
       ai_status: "ok",
-      model: geminiModel(),
+      model,
     });
   } catch (e) {
     const code = e instanceof GeminiError ? e.code : "AI_UNAVAILABLE";
     if (!(e instanceof GeminiError)) console.error("analyze failed:", e);
     const info = FRIENDLY[code];
-    return json({ error: info.message, code, rules, ai_status: "error" }, info.status);
+    return json({ error: info.message, code, rules, ai_status: "error", reason: e instanceof GeminiError ? e.message : "" }, info.status);
   }
 }
 

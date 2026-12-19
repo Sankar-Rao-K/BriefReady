@@ -32,7 +32,7 @@ if (!noAi && (!url || !key)) {
   process.exit(1);
 }
 
-let model = '';
+const models = new Set();
 async function call(name, body) {
   await new Promise((r) => setTimeout(r, pause));
   const res = await fetch(`${url}/functions/v1/${name}`, {
@@ -41,8 +41,8 @@ async function call(name, body) {
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || data.message || `HTTP ${res.status}`);
-  if (data.model) model = data.model;
+  if (!res.ok) throw new Error([data.error || data.message || `HTTP ${res.status}`, data.reason].filter(Boolean).join(' '));
+  if (data.model) models.add(data.model);
   return data;
 }
 
@@ -150,7 +150,7 @@ const errors = rows.filter((r) => !r.checked).length;
 const cell = (s) => String(s).replace(/\|/g, '/').replace(/\s+/g, ' ');
 const out = [
   `# Evaluation results${noAi ? ' (without AI)' : ''}`, '',
-  `Run on ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC.${noAi ? ' Gemini was not called.' : ` Model setting: ${model || 'not reported'}.`}`,
+  `Run on ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC.${noAi ? ' Gemini was not called.' : ` Model used: ${[...models].join(', ') || 'not reported'}.`}`,
   `Cases: ${rows.length} (${real} real, ${rows.length - real} synthetic). Not checked because of an error: ${errors}.`, '',
   '| Measure | Correct | Total | Percent |', '| --- | --- | --- | --- |',
   ...Object.entries(scores).map(([n, s]) => `| ${n} | ${s.ok} | ${s.all} | ${Math.round((100 * s.ok) / s.all)}% |`), '',
